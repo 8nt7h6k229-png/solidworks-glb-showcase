@@ -10,6 +10,11 @@ const loadDetail = document.querySelector('#load-detail');
 const errorBox = document.querySelector('#error');
 const modelStatus = document.querySelector('#model-status');
 const detailStatus = document.querySelector('#detail-status');
+const partTree = document.querySelector('#part-tree');
+const partCount = document.querySelector('#part-count');
+const bomList = document.querySelector('#bom-list');
+const bomCount = document.querySelector('#bom-count');
+const measureLabel = document.querySelector('#measure-label');
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x17242e);
@@ -25,7 +30,12 @@ renderer.toneMappingExposure = 1.15;
 host.appendChild(renderer.domElement);
 
 let camera, perspectiveCamera, orthoCamera, controls, model, modelCenter = new THREE.Vector3(), modelRadius = 5;
-let isOrtho = false, wireframe = false;
+let isOrtho = false, wireframe = false, measureMode = false, sectionEnabled = false, selectedMesh = null;
+let partRecords = [], measurementPoints = [], measureHelpers = [];
+const modelBounds = new THREE.Box3();
+const sectionPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
 const defaultDirection = new THREE.Vector3(1, .8, 1).normalize();
 
 function createCameras() {
@@ -85,6 +95,128 @@ function resize() {
     orthoCamera.updateProjectionMatrix();
   }
 }
+function displayName(object, index) {
+  const name = (object.name || '').trim();
+  return name && !name.includes('\ufffd') ? name : `零件 ${String(index + 1).padStart(3, '0')}`;
+}
+function buildPartData() {
+  partRecords = [];
+  model.traverse(object => {
+    if (object.isMesh) partRecords.push({ object, name: displayName(object, partRecords.length) });
+  });
+  partCount.textContent = `共 ${partRecords.length} 個網格零件`;
+  renderPartTree();
+  const groups = new Map();
+  for (const part of partRecords) groups.set(part.name, (groups.get(part.name) || 0) + 1);
+  const rows = [...groups].sort((a, b) => a[0].localeCompare(b[0], 'zh-Hant'));
+  bomCount.textContent = `${rows.length} 種名稱／${partRecords.length} 個網格`;
+  bomList.replaceChildren();
+  for (const [name, quantity] of rows) {
+    const row = document.createElement('div'); row.className = 'bom-row';
+    const label = document.createElement('span'); label.textContent = name;
+    const count = document.createElement('strong'); count.textContent = quantity;
+    row.append(label, count); bomList.append(row);
+  }
+  document.querySelector('#export-bom').onclick = () => {
+    const csv = ['零件名稱,數量', ...rows.map(([name, quantity]) => `"${name.replaceAll('"', '""')}",${quantity}`)].join('\r\n');
+    const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob(['\ufeff', csv], {type: 'text/csv;charset=utf-8'}));
+    link.download = '組合件_BOM.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+}
+function renderPartTree() {
+  const query = document.querySelector('#part-search').value.trim().toLocaleLowerCase();
+  partTree.replaceChildren();
+  if (!model) return;
+  const byObject = new Map(partRecords.map(part => [part.object, part]));
+  function matchingCount(object) {
+    const own = byObject.get(object);
+    let count = own && (!query || own.name.toLocaleLowerCase().includes(query)) ? 1 : 0;
+    for (const child of object.children) count += matchingCount(child);
+    return count;
+  }
+  function appendBranch(object, parent, depth) {
+    if (!matchingCount(object)) return;
+    if (object.isMesh) {
+      const part = byObject.get(object);
+      if (!part || (query && !part.name.toLocaleLowerCase().includes(query))) return;
+      const row = document.createElement('button'); row.type = 'button'; row.className = 'part-row';
+      row.style.paddingLeft = `${Math.min(depth * 11 + 8, 72)}px`;
+      row.textContent = part.name; row.title = part.name; row.setAttribute('aria-label', `選取零件 ${part.name}`);
+      row.onclick = () => selectMesh(part.object);
+      if (part.object === selectedMesh) row.classList.add('selected');
+      parent.append(row);
+      return;
+    }
+    if (object === model) { object.children.forEach(child => appendBranch(child, parent, depth)); return; }
+    const details = document.createElement('details'); details.className = 'tree-group'; details.open = Boolean(query) || depth < 1;
+    const summary = document.createElement('summary');
+    summary.textContent = object.name || `子組合件（${matchingCount(object)} 個零件）`;
+    details.append(summary);
+    for (const child of object.children) appendBranch(child, details, depth + 1);
+    parent.append(details);
+  }
+  for (const child of model.children) appendBranch(child, partTree, 0);
+}
+function highlightMaterial(material) {
+  const clone = material.clone();
+  if (clone.emissive) { clone.emissive.set(0x27e8b5); clone.emissiveIntensity = 1.25; }
+  else if (clone.color) clone.color.lerp(new THREE.Color(0x27e8b5), .72);
+  return clone;
+}
+function selectMesh(mesh) {
+  if (selectedMesh) {
+    const oldMaterials = selectedMesh.userData.__viewerOriginalMaterial;
+    if (oldMaterials) {
+      const highlighted = Array.isArray(selectedMesh.material) ? selectedMesh.material : [selectedMesh.material];
+      highlighted.forEach(material => material.dispose());
+      selectedMesh.material = oldMaterials;
+      delete selectedMesh.userData.__viewerOriginalMaterial;
+    }
+  }
+  selectedMesh = mesh;
+  if (mesh) {
+    mesh.userData.__viewerOriginalMaterial = mesh.material;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(highlightMaterial) : highlightMaterial(mesh.material);
+  }
+  renderPartTree();
+}
+function updateSectionPlane() {
+  if (!model) return;
+  const axis = document.querySelector('#section-axis').value;
+  const low = modelBounds.min[axis], high = modelBounds.max[axis];
+  const position = THREE.MathUtils.lerp(low, high, Number(document.querySelector('#section-position').value) / 100);
+  sectionPlane.normal.set(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0);
+  sectionPlane.constant = -position;
+  model.traverse(object => {
+    if (!object.isMesh) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach(material => { material.clippingPlanes = sectionEnabled ? [sectionPlane] : []; material.needsUpdate = true; });
+  });
+}
+function clearMeasurement() {
+  for (const helper of measureHelpers) { scene.remove(helper); helper.geometry?.dispose(); helper.material?.dispose(); }
+  measureHelpers = []; measurementPoints = []; measureLabel.hidden = true;
+}
+function pickAt(event) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNdc.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointerNdc, camera);
+  return raycaster.intersectObjects(partRecords.map(part => part.object), false)[0];
+}
+function addMeasurementPoint(point) {
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(Math.max(modelRadius * .004, .001), 12, 8), new THREE.MeshBasicMaterial({color: 0xffc857, depthTest: false}));
+  marker.position.copy(point); marker.renderOrder = 999; scene.add(marker); measureHelpers.push(marker); measurementPoints.push(point.clone());
+  if (measurementPoints.length === 1) {
+    measureLabel.textContent = '起點已選，請再點選終點'; measureLabel.hidden = false; return;
+  }
+  const [a, b] = measurementPoints, distance = a.distanceTo(b);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({color: 0xffc857, depthTest: false}));
+  line.renderOrder = 998; scene.add(line); measureHelpers.push(line);
+  measureLabel.textContent = distance < 1 ? `直線距離 ${(distance * 1000).toFixed(1)} mm（GLB 網格估算）` : `直線距離 ${distance.toFixed(3)} m（GLB 網格估算）`;
+  measureLabel.hidden = false;
+  measurementPoints = [];
+}
+let pointerStart = null;
 createCameras();
 new ResizeObserver(resize).observe(host);
 
@@ -106,8 +238,11 @@ loader.load(MODEL_URL, gltf => {
     const size = box.getSize(new THREE.Vector3());
     modelRadius = Math.max(size.length()/2, 0.001);
     model.position.sub(modelCenter);
+    modelBounds.copy(box).translate(new THREE.Vector3(-modelCenter.x, -modelCenter.y, -modelCenter.z));
     modelCenter.set(0,0,0);
     fitCamera();
+    buildPartData();
+    updateSectionPlane();
     loading.hidden = true;
     modelStatus.textContent = '模型載入完成';
     detailStatus.textContent = '已載入';
@@ -122,6 +257,40 @@ loader.load(MODEL_URL, gltf => {
   }
   else loadDetail.textContent = `已載入 ${(xhr.loaded/1024/1024).toFixed(1)} MB`;
 }, showLoadError);
+
+renderer.domElement.addEventListener('pointerdown', event => { pointerStart = {x: event.clientX, y: event.clientY}; });
+renderer.domElement.addEventListener('pointerup', event => {
+  if (!pointerStart) return;
+  const moved = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
+  pointerStart = null;
+  if (moved > 5 || !model) return;
+  const hit = pickAt(event);
+  if (!hit) return;
+  if (measureMode) addMeasurementPoint(hit.point);
+  else selectMesh(hit.object);
+});
+document.querySelector('#measure').addEventListener('click', event => {
+  measureMode = !measureMode;
+  event.currentTarget.textContent = `兩點量測：${measureMode ? '開' : '關'}`;
+  renderer.domElement.style.cursor = measureMode ? 'crosshair' : '';
+});
+document.querySelector('#clear-measure').addEventListener('click', clearMeasurement);
+document.querySelector('#section-toggle').addEventListener('click', event => {
+  sectionEnabled = !sectionEnabled;
+  renderer.localClippingEnabled = sectionEnabled;
+  event.currentTarget.textContent = `剖切：${sectionEnabled ? '開' : '關'}`;
+  document.querySelector('#section-axis').disabled = !sectionEnabled;
+  document.querySelector('#section-position').disabled = !sectionEnabled;
+  updateSectionPlane();
+});
+document.querySelector('#section-axis').addEventListener('change', updateSectionPlane);
+document.querySelector('#section-position').addEventListener('input', updateSectionPlane);
+document.querySelector('#part-search').addEventListener('input', renderPartTree);
+document.querySelectorAll('.inspector-tabs button').forEach(button => button.addEventListener('click', () => {
+  document.querySelectorAll('.inspector-tabs button').forEach(item => item.classList.toggle('active', item === button));
+  document.querySelectorAll('.inspector-panel').forEach(panel => { panel.hidden = panel.id !== button.dataset.panel; });
+}));
+document.querySelector('#inspector-toggle').addEventListener('click', () => document.querySelector('.properties').classList.toggle('open'));
 
 document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
 document.querySelector('#home-view').addEventListener('click', () => setView('iso'));

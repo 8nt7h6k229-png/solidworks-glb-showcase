@@ -20,6 +20,7 @@
     <div class="brand"><span class="brand-mark">P</span><div><strong>PVOS Viewer</strong><small>3D Engineering Model Viewer</small></div></div>
     <div class="top-actions">
       <span id="model-name" class="model-name">組合件.glb</span>
+      <button id="inspector-toggle" class="icon-btn" title="開啟零件面板" aria-label="開啟零件面板">☷</button>
       <button id="fullscreen" class="icon-btn" title="全螢幕" aria-label="全螢幕">⛶</button>
     </div>
   </header>
@@ -40,6 +41,15 @@
         <button id="wireframe" class="wide-btn">線框模式：關</button>
         <button id="reset" class="wide-btn">重設檢視</button>
       </div>
+      <div class="tool-group">
+        <label>分析工具</label>
+        <button id="measure" class="wide-btn">兩點量測：關</button>
+        <button id="clear-measure" class="wide-btn">清除量測</button>
+        <button id="section-toggle" class="wide-btn">剖切：關</button>
+        <label for="section-axis" class="sub-label">剖切方向</label>
+        <select id="section-axis" class="wide-btn" disabled><option value="x">X 軸</option><option value="y">Y 軸</option><option value="z" selected>Z 軸</option></select>
+        <input id="section-position" type="range" min="0" max="100" value="50" aria-label="剖切位置" disabled>
+      </div>
       <div class="tool-group help">
         <label>操作方式</label>
         <p>滑鼠左鍵：旋轉</p><p>滑鼠右鍵：平移</p><p>滾輪：細膩縮放</p><p>手機：單指旋轉／雙指縮放</p>
@@ -52,15 +62,29 @@
       </div>
       <div id="loading" class="status"><div class="spinner"></div><strong>正在載入 3D 模型…</strong><span id="load-detail">準備載入組合件.glb</span></div>
       <div id="error" class="error-panel" hidden></div>
+      <div id="measure-label" class="measure-label" hidden></div>
       <div class="viewport-footer"><span id="model-status">等待模型</span><span>WebGL 3D Viewer</span></div>
     </section>
     <aside class="properties">
-      <div class="panel-title">模型資訊</div>
-      <div class="property"><span>檔案</span><strong>組合件.glb</strong></div>
-      <div class="property"><span>格式</span><strong>GLB / glTF 2.0</strong></div>
-      <div class="property"><span>渲染</span><strong>Three.js WebGL</strong></div>
-      <div class="property"><span>模型狀態</span><strong id="detail-status">載入中</strong></div>
-      <div class="note"><strong>工程檢視提醒</strong><p>本頁以 GLB 網格模型進行視覺檢視。孔位、螺栓與鋼構接點的可視精度取決於 SOLIDWORKS 匯出網格品質；量測與加工尺寸仍應以原始 CAD 工程資料為準。</p></div>
+      <div class="inspector-tabs"><button class="active" data-panel="parts-panel">零件樹</button><button data-panel="bom-panel">BOM</button><button data-panel="info-panel">資訊</button></div>
+      <section id="parts-panel" class="inspector-panel">
+        <input id="part-search" type="search" placeholder="搜尋零件名稱…" aria-label="搜尋零件名稱">
+        <div id="part-count" class="part-count">等待模型</div>
+        <div id="part-tree" class="part-tree"></div>
+      </section>
+      <section id="bom-panel" class="inspector-panel" hidden>
+        <button id="export-bom" class="wide-btn">匯出 BOM CSV</button>
+        <div id="bom-count" class="part-count"></div>
+        <div id="bom-list" class="bom-list"></div>
+      </section>
+      <section id="info-panel" class="inspector-panel" hidden>
+        <div class="panel-title">模型資訊</div>
+        <div class="property"><span>檔案</span><strong>組合件.glb</strong></div>
+        <div class="property"><span>格式</span><strong>GLB / glTF 2.0</strong></div>
+        <div class="property"><span>渲染</span><strong>Three.js WebGL</strong></div>
+        <div class="property"><span>模型狀態</span><strong id="detail-status">載入中</strong></div>
+        <div class="note"><strong>工程檢視提醒</strong><p>量測為 GLB 網格上的直線距離，結果受匯出網格精度與模型比例影響。工程尺寸仍以原始 CAD 為準。BOM 依 GLB 零件名稱與網格數量統計。</p></div>
+      </section>
     </aside>
   </main>
   <script>
