@@ -99,10 +99,18 @@ function displayName(object, index) {
   const name = (object.name || '').trim();
   return name && !name.includes('\ufffd') ? name : `零件 ${String(index + 1).padStart(3, '0')}`;
 }
-function buildPartData() {
+function buildPartData(gltf) {
   partRecords = [];
   model.traverse(object => {
-    if (object.isMesh) partRecords.push({ object, name: displayName(object, partRecords.length) });
+    if (!object.isMesh) return;
+    const instanceName = displayName(object, partRecords.length);
+    const association = gltf.parser?.associations?.get(object);
+    const nodeDef = Number.isInteger(association?.nodes) ? gltf.parser.json.nodes[association.nodes] : null;
+    const meshDef = Number.isInteger(nodeDef?.mesh) ? gltf.parser.json.meshes[nodeDef.mesh] : null;
+    const sourceName = (meshDef?.name || '').trim();
+    const name = sourceName && !sourceName.includes('\ufffd') ? sourceName : instanceName;
+    const label = name === instanceName ? name : `${name} [${instanceName}]`;
+    partRecords.push({ object, name, instanceName, label });
   });
   partCount.textContent = `共 ${partRecords.length} 個網格零件`;
   renderPartTree();
@@ -130,7 +138,7 @@ function renderPartTree() {
   const byObject = new Map(partRecords.map(part => [part.object, part]));
   function matchingCount(object) {
     const own = byObject.get(object);
-    let count = own && (!query || own.name.toLocaleLowerCase().includes(query)) ? 1 : 0;
+    let count = own && (!query || `${own.label} ${own.name} ${own.instanceName}`.toLocaleLowerCase().includes(query)) ? 1 : 0;
     for (const child of object.children) count += matchingCount(child);
     return count;
   }
@@ -138,10 +146,10 @@ function renderPartTree() {
     if (!matchingCount(object)) return;
     if (object.isMesh) {
       const part = byObject.get(object);
-      if (!part || (query && !part.name.toLocaleLowerCase().includes(query))) return;
+      if (!part || (query && !`${part.label} ${part.name} ${part.instanceName}`.toLocaleLowerCase().includes(query))) return;
       const row = document.createElement('button'); row.type = 'button'; row.className = 'part-row';
       row.style.paddingLeft = `${Math.min(depth * 11 + 8, 72)}px`;
-      row.textContent = part.name; row.title = part.name; row.setAttribute('aria-label', `選取零件 ${part.name}`);
+      row.textContent = part.label; row.title = `${part.name} — ${part.instanceName}`; row.setAttribute('aria-label', `選取零件 ${part.label}`);
       row.onclick = () => selectMesh(part.object);
       if (part.object === selectedMesh) row.classList.add('selected');
       parent.append(row);
@@ -241,7 +249,7 @@ loader.load(MODEL_URL, gltf => {
     modelBounds.copy(box).translate(new THREE.Vector3(-modelCenter.x, -modelCenter.y, -modelCenter.z));
     modelCenter.set(0,0,0);
     fitCamera();
-    buildPartData();
+    buildPartData(gltf);
     updateSectionPlane();
     loading.hidden = true;
     modelStatus.textContent = '模型載入完成';
