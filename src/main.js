@@ -101,13 +101,18 @@ function displayName(object, index) {
 }
 function buildPartData(gltf) {
   partRecords = [];
+  const sourceNameByNodeName = new Map();
+  for (const nodeDef of gltf.parser.json.nodes || []) {
+    const meshName = Number.isInteger(nodeDef.mesh) ? gltf.parser.json.meshes[nodeDef.mesh]?.name : '';
+    if (nodeDef.name && meshName) sourceNameByNodeName.set(nodeDef.name, meshName);
+  }
   model.traverse(object => {
     if (!object.isMesh) return;
     const instanceName = displayName(object, partRecords.length);
     const association = gltf.parser?.associations?.get(object);
     const nodeDef = Number.isInteger(association?.nodes) ? gltf.parser.json.nodes[association.nodes] : null;
     const meshDef = Number.isInteger(nodeDef?.mesh) ? gltf.parser.json.meshes[nodeDef.mesh] : null;
-    const sourceName = (meshDef?.name || '').trim();
+    const sourceName = (meshDef?.name || sourceNameByNodeName.get(object.name) || '').trim();
     const name = sourceName && !sourceName.includes('\ufffd') ? sourceName : instanceName;
     const label = name === instanceName ? name : `${name} [${instanceName}]`;
     partRecords.push({ object, name, instanceName, label });
