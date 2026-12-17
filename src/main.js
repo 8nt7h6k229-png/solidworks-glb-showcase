@@ -89,30 +89,39 @@ createCameras();
 new ResizeObserver(resize).observe(host);
 
 const loader = new GLTFLoader();
-loader.load(MODEL_URL, gltf => {
-  model = gltf.scene;
-  scene.add(model);
-  const box = new THREE.Box3().setFromObject(model);
-  if (box.isEmpty()) throw new Error('模型沒有可顯示的幾何資料。');
-  box.getCenter(modelCenter);
-  const size = box.getSize(new THREE.Vector3());
-  modelRadius = Math.max(size.length()/2, 0.001);
-  model.position.sub(modelCenter);
-  modelCenter.set(0,0,0);
-  fitCamera();
-  loading.hidden = true;
-  modelStatus.textContent = '模型載入完成';
-  detailStatus.textContent = '已載入';
-}, xhr => {
-  if (xhr.total) loadDetail.textContent = `載入進度 ${Math.round(xhr.loaded/xhr.total*100)}%`;
-  else loadDetail.textContent = `已載入 ${(xhr.loaded/1024/1024).toFixed(1)} MB`;
-}, err => {
+function showLoadError(err) {
   loading.hidden = true;
   errorBox.hidden = false;
   errorBox.textContent = `模型載入失敗：${err?.message || '找不到模型檔或網路載入錯誤'}。請確認 GitHub Repository 根目錄存在「組合件.glb」，且檔名大小寫與路徑完全一致。`;
   modelStatus.textContent = '載入失敗'; detailStatus.textContent = '錯誤';
   console.error(err);
-});
+}
+loader.load(MODEL_URL, gltf => {
+  try {
+    model = gltf.scene;
+    scene.add(model);
+    const box = new THREE.Box3().setFromObject(model);
+    if (box.isEmpty()) throw new Error('模型沒有可顯示的幾何資料。');
+    box.getCenter(modelCenter);
+    const size = box.getSize(new THREE.Vector3());
+    modelRadius = Math.max(size.length()/2, 0.001);
+    model.position.sub(modelCenter);
+    modelCenter.set(0,0,0);
+    fitCamera();
+    loading.hidden = true;
+    modelStatus.textContent = '模型載入完成';
+    detailStatus.textContent = '已載入';
+  } catch (err) { showLoadError(err); }
+}, xhr => {
+  if (xhr.total) {
+    const percent = Math.round(xhr.loaded/xhr.total*100);
+    if (percent >= 100) {
+      loadDetail.textContent = '模型資料已接收，正在解析幾何…';
+      modelStatus.textContent = '正在解析模型'; detailStatus.textContent = '解析中';
+    } else loadDetail.textContent = `載入進度 ${Math.max(0, percent)}%`;
+  }
+  else loadDetail.textContent = `已載入 ${(xhr.loaded/1024/1024).toFixed(1)} MB`;
+}, showLoadError);
 
 document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
 document.querySelector('#home-view').addEventListener('click', () => setView('iso'));
