@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const MODEL_URL = './組合件.glb';
+const DEFAULT_MODEL_URL = './組合件.glb';
+const requestedModel = new URLSearchParams(location.search).get('model');
+const isSafeModelName = name => Boolean(name && /^.+\.glb$/i.test(name) && !/[\\/]/.test(name) && name !== '.' && name !== '..');
+const defaultNameEncoded = DEFAULT_MODEL_URL.replace(/^\.\//, '');
+let defaultModelName = defaultNameEncoded;
+try { defaultModelName = decodeURIComponent(defaultNameEncoded); } catch { /* Keep the configured filename if it is not URL-encoded. */ }
+const MODEL_FILENAME = isSafeModelName(requestedModel) ? requestedModel : defaultModelName;
+const MODEL_URL = `./${encodeURIComponent(MODEL_FILENAME)}`;
 const host = document.querySelector('#canvas-host');
 const viewport = document.querySelector('#viewport');
 const loading = document.querySelector('#loading');
@@ -15,6 +22,10 @@ const partCount = document.querySelector('#part-count');
 const bomList = document.querySelector('#bom-list');
 const bomCount = document.querySelector('#bom-count');
 const measureLabel = document.querySelector('#measure-label');
+document.querySelector('#model-name').textContent = MODEL_FILENAME;
+document.querySelector('#info-model-name').textContent = MODEL_FILENAME;
+document.querySelector('#load-detail').textContent = `準備載入 ${MODEL_FILENAME}`;
+document.title = `${MODEL_FILENAME}｜PVOS Viewer`;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x17242e);
@@ -237,7 +248,7 @@ const loader = new GLTFLoader();
 function showLoadError(err) {
   loading.hidden = true;
   errorBox.hidden = false;
-  errorBox.textContent = `模型載入失敗：${err?.message || '找不到模型檔或網路載入錯誤'}。請確認 GitHub Repository 根目錄存在「組合件.glb」，且檔名大小寫與路徑完全一致。`;
+  errorBox.textContent = `模型載入失敗：${err?.message || '找不到模型檔或網路載入錯誤'}。請確認 GitHub Repository 根目錄存在「${MODEL_FILENAME}」，且檔名大小寫與路徑完全一致。`;
   modelStatus.textContent = '載入失敗'; detailStatus.textContent = '錯誤';
   console.error(err);
 }
