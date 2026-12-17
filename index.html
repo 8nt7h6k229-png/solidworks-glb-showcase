@@ -1,7 +1,60 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><title>組合件 - 3D 預覽</title>
-<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
-<style>
-:root{--bg:#101827;--panel:#263449;--text:#fff;--muted:#d1d9e6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,"Microsoft JhengHei",sans-serif}main{max-width:1500px;margin:auto;padding:20px clamp(12px,3vw,36px)}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}h1{font-size:clamp(20px,3vw,30px);margin:0}.controls{display:flex;gap:8px}button{border:1px solid #718096;background:var(--panel);color:var(--text);border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer}model-viewer{display:block;width:100%;height:min(78vh,850px);min-height:420px;background:radial-gradient(ellipse at center,#45566f,#111827 78%);border:2px solid #8292a8;border-radius:14px;--poster-color:transparent}body.light{--bg:#e4e9f0;--panel:#fff;--text:#111827;--muted:#344054}body.light model-viewer{background:radial-gradient(ellipse at center,#fff,#bac6d5);border-color:#334155}.hint{color:var(--muted)}model-viewer::part(default-progress-bar){background:#38bdf8;height:4px}
-</style></head><body><main><header><h1>組合件｜3D 預覽</h1><div class="controls"><button id="bg">切換淺色背景</button><button id="zin">放大</button><button id="zout">縮小</button><button id="reset">重設視角</button><button id="spin">停止旋轉</button></div></header>
-<model-viewer id="v" src="組合件.glb" alt="組合件 3D 模型" camera-controls touch-action="pan-y" auto-rotate auto-rotate-delay="0" rotation-per-second="18deg" shadow-intensity="2" exposure="1.4" environment-image="neutral" tone-mapping="commerce" bounds="tight"></model-viewer><p class="hint">拖曳旋轉；滾輪或雙指縮放。</p></main>
-<script>const v=document.querySelector('#v');document.querySelector('#bg').onclick=e=>{document.body.classList.toggle('light');e.currentTarget.textContent=document.body.classList.contains('light')?'切換深色背景':'切換淺色背景'};document.querySelector('#spin').onclick=e=>{v.autoRotate=!v.autoRotate;e.currentTarget.textContent=v.autoRotate?'停止旋轉':'開始旋轉'};document.querySelector('#zin').onclick=()=>{const o=v.getCameraOrbit();v.cameraOrbit=o.theta+'rad '+o.phi+'rad '+Math.max(0.005,o.radius*0.75)+'m'};document.querySelector('#zout').onclick=()=>{const o=v.getCameraOrbit();v.cameraOrbit=o.theta+'rad '+o.phi+'rad '+(o.radius*1.33)+'m'};document.querySelector('#reset').onclick=()=>{v.cameraOrbit='auto auto auto';v.cameraTarget='auto auto auto'};</script></body></html>
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101820">
+  <title>PVOS Viewer｜3D 工程模型檢視</title>
+  <link rel="stylesheet" href="./src/viewer.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">P</span><div><strong>PVOS Viewer</strong><small>3D Engineering Model Viewer</small></div></div>
+    <div class="top-actions">
+      <span id="model-name" class="model-name">組合件.glb</span>
+      <button id="fullscreen" class="icon-btn" title="全螢幕" aria-label="全螢幕">⛶</button>
+    </div>
+  </header>
+  <main class="workspace">
+    <aside class="toolbar">
+      <div class="tool-group">
+        <label>標準視角</label>
+        <div class="view-grid">
+          <button data-view="front" title="前視圖">前</button><button data-view="back" title="後視圖">後</button>
+          <button data-view="left" title="左視圖">左</button><button data-view="right" title="右視圖">右</button>
+          <button data-view="top" title="上視圖">上</button><button data-view="bottom" title="下視圖">下</button>
+        </div>
+        <button id="home-view" class="wide-btn">⌂　等角／適配模型</button>
+      </div>
+      <div class="tool-group">
+        <label>檢視控制</label>
+        <button id="projection" class="wide-btn">透視投影</button>
+        <button id="wireframe" class="wide-btn">線框模式：關</button>
+        <button id="reset" class="wide-btn">重設檢視</button>
+      </div>
+      <div class="tool-group help">
+        <label>操作方式</label>
+        <p>滑鼠左鍵：旋轉</p><p>滑鼠右鍵：平移</p><p>滾輪：細膩縮放</p><p>手機：單指旋轉／雙指縮放</p>
+      </div>
+    </aside>
+    <section class="viewport" id="viewport">
+      <div id="canvas-host"></div>
+      <div class="view-cube" aria-label="視角快速控制">
+        <button data-view="top">上</button><button data-view="front">前</button><button data-view="right">右</button>
+      </div>
+      <div id="loading" class="status"><div class="spinner"></div><strong>正在載入 3D 模型…</strong><span id="load-detail">準備載入組合件.glb</span></div>
+      <div id="error" class="error-panel" hidden></div>
+      <div class="viewport-footer"><span id="model-status">等待模型</span><span>WebGL 3D Viewer</span></div>
+    </section>
+    <aside class="properties">
+      <div class="panel-title">模型資訊</div>
+      <div class="property"><span>檔案</span><strong>組合件.glb</strong></div>
+      <div class="property"><span>格式</span><strong>GLB / glTF 2.0</strong></div>
+      <div class="property"><span>渲染</span><strong>Three.js WebGL</strong></div>
+      <div class="property"><span>模型狀態</span><strong id="detail-status">載入中</strong></div>
+      <div class="note"><strong>工程檢視提醒</strong><p>本頁以 GLB 網格模型進行視覺檢視。孔位、螺栓與鋼構接點的可視精度取決於 SOLIDWORKS 匯出網格品質；量測與加工尺寸仍應以原始 CAD 工程資料為準。</p></div>
+    </aside>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
