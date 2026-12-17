@@ -6,6 +6,14 @@
   <meta name="theme-color" content="#101820">
   <title>PVOS Viewer｜3D 工程模型檢視</title>
   <link rel="stylesheet" href="./src/viewer.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -55,6 +63,18 @@
       <div class="note"><strong>工程檢視提醒</strong><p>本頁以 GLB 網格模型進行視覺檢視。孔位、螺栓與鋼構接點的可視精度取決於 SOLIDWORKS 匯出網格品質；量測與加工尺寸仍應以原始 CAD 工程資料為準。</p></div>
     </aside>
   </main>
+  <script>
+    window.setTimeout(() => {
+      const loading = document.querySelector('#loading');
+      if (loading.hidden) return;
+      loading.hidden = true;
+      const error = document.querySelector('#error');
+      error.hidden = false;
+      error.textContent = '載入超過 45 秒仍未完成。請確認網路可連線至 jsDelivr，且組合件.glb 可正常下載，再重新整理頁面。';
+      document.querySelector('#model-status').textContent = '載入逾時';
+      document.querySelector('#detail-status').textContent = '請檢查網路';
+    }, 45000);
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
